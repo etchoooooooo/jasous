@@ -1,0 +1,55 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "rooms": {
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && ((!data.exists() && newData.child('hostUid').val() === auth.uid) || data.child('hostUid').val() === auth.uid)",
+
+        "players": {
+          "$pid": {
+            ".write": "auth != null && auth.uid === $pid && root.child('rooms').child($code).child('hostUid').exists() && !root.child('rooms').child($code).child('kicked').child($pid).exists()",
+            ".validate": "newData.hasChildren(['name', 'joinedAt']) && newData.child('name').isString() && newData.child('name').val().length <= 40 && (!newData.child('major').exists() || newData.child('major').val().length <= 60)"
+          }
+        },
+        "votes": {
+          "$pid": {
+            ".write": "auth != null && auth.uid === $pid && root.child('rooms').child($code).child('state/phase').val() === 'voting'",
+            ".validate": "newData.hasChildren(['target', 'round']) && root.child('rooms').child($code).child('players').child(newData.child('target').val()).exists()"
+          }
+        },
+        "guesses": {
+          "$pid": {
+            ".write": "auth != null && auth.uid === $pid && root.child('rooms').child($code).child('state/phase').val() === 'guess'",
+            ".validate": "newData.hasChildren(['text', 'round']) && newData.child('text').isString() && newData.child('text').val().length <= 60"
+          }
+        },
+        "seen": {
+          "$pid": {
+            ".write": "auth != null && auth.uid === $pid",
+            ".validate": "newData.isNumber()"
+          }
+        }
+      }
+    },
+
+    "secrets": {
+      "$code": {
+        ".write": "auth != null && root.child('rooms').child($code).child('hostUid').val() === auth.uid",
+        "$pid": {
+          ".read": "auth != null && (auth.uid === $pid || root.child('rooms').child($code).child('hostUid').val() === auth.uid)"
+        }
+      }
+    },
+
+    "registrations": {
+      ".read": "auth != null && auth.token.email === 'ADMIN_EMAIL@example.com'",
+      "$id": {
+        ".write": "auth != null && !data.exists() && newData.child('uid').val() === auth.uid",
+        ".validate": "newData.hasChildren(['uid', 'name', 'phone', 'major', 'room', 'at']) && newData.child('name').val().length <= 40 && newData.child('phone').val().length <= 20 && newData.child('major').val().length <= 60"
+      }
+    }
+  }
+}

@@ -1,0 +1,22 @@
+/*
+ * إعدادات Firebase
+ * ----------------
+ * بدّل هاد القيم بالقيم ديال المشروع ديالك:
+ * Firebase Console → Project settings (⚙️) → Your apps → Web app → SDK setup and configuration → Config
+ *
+ * ⚠️ إلا خليتي apiKey ولا databaseURL خاويين، اللعبة كتخدم فـ"الوضع التجريبي المحلي":
+ *    كلشي كيتخزن فالمتصفح (localStorage) وكتقدر تجرب بزاف ديال tabs فنفس المتصفح،
+ *    ولكن التيليفونات الحقيقية ما غاديش يتّاصلو. للنهار ديال الحدث خاصك تعمر هاد القيم.
+ *
+ * ملاحظة: هاد القيم ماشي سرية (كتبان لأي واحد فتح الموقع). الحماية الحقيقية كتجي من
+ * القواعد (database.rules.json) ومن Authentication.
+ */
+window.FIREBASE_CONFIG = {
+  apiKey: "",
+  authDomain: "",
+  databaseURL: "",
+  projectId: "",
+  storageBucket: "",
+  messagingSenderId: "",
+  appId: ""
+};
