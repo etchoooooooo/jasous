@@ -437,3 +437,5 @@ tbody tr:hover { background: rgba(255, 255, 255, .04); }
 .tbar { height: clamp(16px, 2.4vh, 30px); }
 .flip { height: clamp(100px, 16vh, 200px); }
 .spy-names { font-size: clamp(1.8rem, 4vw, 3.6rem); }
+.flip.secret .flip-back { background: linear-gradient(135deg, #3b1d8f, #12091f); box-shadow: 0 0 80px rgba(139, 92, 246, .6); }
+.secret-chip { background: rgba(139, 92, 246, .2); padding-inline-start: 1em; }

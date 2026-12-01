@@ -179,7 +179,10 @@
     const r = s.round || 0;
     const inRound = (s.participants || []).includes(uid);
 
-    if (IN_ROUND.includes(s.phase) && !inRound) return show('wait:' + r, viewWait);
+    const out = room.out && room.out[uid];
+    if (IN_ROUND.includes(s.phase) && !inRound) {
+      return out ? show('out:' + out.reason, viewOut) : show('wait:' + r, viewWait);
+    }
 
     switch (s.phase) {
       case 'roles':
@@ -199,7 +202,7 @@
         return show(`guess:${r}:${caught}:${!!(g && g.round === r)}`, viewGuess);
       }
       case 'final':
-        return show('final:' + r + ':' + JSON.stringify(room.final || {}) + myScore(), viewFinal);
+        return show('final:' + r + ':' + JSON.stringify(room.final || {}) + myScore() + ':' + (mine ? mine.round : ''), viewFinal);
       case 'scores':
         return show('scores:' + r + ':' + JSON.stringify(room.scores || {}), viewScores);
       case 'podium':
@@ -224,7 +227,8 @@
         <ol>
           <li>كلشي غادي ياخد <b>كلمة سرية</b>… من غير <b>الجاسوس 🕵️</b>.</li>
           <li>كل واحد فدورو يقول شي حاجة على الكلمة بلا ما يفضحها.</li>
-          <li>من بعد كتصوّتو على اللي كتضنو هو الجاسوس.</li>
+          <li>من بعد كتصوّتو على اللي كتضنو هو الجاسوس — واللي خدا كثر الأصوات كيخرج حتى اللعبة الجاية 🚪</li>
+          <li>إلا هرب الجاسوس، شكون هو كيبقى سر 🤫</li>
           <li>صوّتي صح: <b dir="ltr">+1</b> · الجاسوس ما تشدّش: <b dir="ltr">+3</b> · تشدّ وخمّن الكلمة: <b dir="ltr">+2</b></li>
         </ol>
       </div>
@@ -331,8 +335,23 @@
   }
 
   function viewVerdict() {
+    const out = room.out && room.out[uid];
+    if (out && out.reason === 'vote' && out.round === st().round) {
+      screen(`<div class="center-card"><div class="big-emoji shake">😢</div><h2>تصوّتو عليك!</h2>
+        <p>خرجتي من هاد اللعبة… غادي ترجع معانا فاللعبة الجاية 💪</p>
+        <p class="muted">النقط ديالك محفوظين. شوف الشاشة الكبيرة 👀</p></div>`);
+      return;
+    }
     screen(`<div class="center-card"><div class="big-emoji eyes">👀</div><h2>شوف الشاشة الكبيرة!</h2>
-      <p class="muted">دابا غادي نعرفو شكون هو الجاسوس…</p></div>`);
+      <p class="muted">واش غادي تشدّو الجاسوس؟…</p></div>`);
+  }
+
+  function viewOut() {
+    const out = room.out[uid];
+    screen(`<div class="center-card"><div class="big-emoji float">${out.reason === 'kick' ? '🚫' : '🚪'}</div>
+      <h2>${out.reason === 'kick' ? 'الـHost خرّجك من هاد اللعبة' : 'خرجتي من هاد اللعبة'}</h2>
+      <p>غادي ترجع تلعب معانا فاللعبة الجاية 💪</p>
+      <p class="muted">النقط ديالك والتسجيل فالنادي محفوظين ✅ — شوف الشاشة الكبيرة 👀</p></div>`);
   }
 
   function viewGuess() {
@@ -373,15 +392,18 @@
   function viewFinal() {
     const f = room.final || {};
     const res = room.result || {};
-    const wasSpy = (res.spies || []).includes(uid);
-    const d = (f.deltas || {})[uid] || 0;
+    const caught = res.caught || [];
+    const wasSpy = !!(mine && mine.round === f.round && mine.role === 'spy');
+    const d = (f.deltas || {})[uid] || 0;            // النقط اللي باينين دابا
     let why = '';
     if (wasSpy) {
-      if (!(res.caught || []).includes(uid)) why = 'ما تشدّيتيش! 😈';
+      if (!caught.includes(uid)) why = 'ما تشدّيتيش! 😈 <b dir="ltr">+3</b> ديالك غادي يتزادو فالأخير… ما تقول لحتى واحد 🤫';
       else why = (f.guessResults && f.guessResults[uid] && f.guessResults[uid].correct) ? 'تشدّيتي ولكن خمّنتي الكلمة 🧠' : 'تشدّيتي… حظ أوفر 😅';
     } else {
       const v = room.votes && room.votes[uid];
-      why = v && (res.spies || []).includes(v.target) ? 'صوّتي صح 🎯' : 'ما صبتيش الجاسوس هاد المرة';
+      if (v && caught.includes(v.target)) why = 'صوّتي صح 🎯';
+      else if (f.escaped) why = '😈 الجاسوس هرب… النتيجة ديالك ديال هاد الجولة غادي تبان فالأخير 🤫';
+      else why = 'ما صبتيش الجاسوس هاد المرة';
     }
     screen(`
       <div class="center-card">

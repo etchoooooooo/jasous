@@ -147,11 +147,16 @@
     $('#drawerList').innerHTML = ids.length ? ids.map((id) => `
       <div class="drow">
         ${avatar(pname(id))}
-        <div class="dname">${esc(pname(id))}<small>${esc(players()[id].major || '')}${parts.includes(id) || s.phase === 'lobby' ? '' : ' · كيتسنى الجولة الجاية'}</small></div>
+        <div class="dname">${esc(pname(id))}<small>${esc(players()[id].major || '')}${
+          outs()[id] ? (outs()[id].reason === 'kick' ? ' · 🚫 محيّد حتى اللعبة الجاية' : ' · 🚪 تصوّت عليه، خارج حتى اللعبة الجاية')
+          : parts.includes(id) || s.phase === 'lobby' ? '' : ' · كيتسنى الجولة الجاية'}</small></div>
         <span class="dscore">⭐ ${scoreOf(id)}</span>
-        <button class="mini danger" data-kick="${id}">حيّد</button>
+        ${outs()[id]
+          ? `<button class="mini" data-back="${id}">↩︎ رجّع</button>`
+          : `<button class="mini danger" data-kick="${id}">حيّد</button>`}
       </div>`).join('') : '<p class="muted">ما كاين حتى لاعب.</p>';
     $$('[data-kick]', $('#drawerList')).forEach((b) => { b.onclick = () => kick(b.dataset.kick); });
+    $$('[data-back]', $('#drawerList')).forEach((b) => { b.onclick = () => bringBack(b.dataset.back); });
   }
 
   /* ── on every DB change ── */
@@ -217,22 +222,38 @@
   }
 
   /* ── actions ── */
+  // خارج اللعبة (تصوّت عليه ولا تحيّد) حتى اللعبة الجاية
+  const outs = () => (room && room.out) || {};
+  const eligibleIds = (ignoreOut) => activeIds().filter((id) => ignoreOut || !outs()[id]);
+
   function kick(id) {
     const name = pname(id);
-    if (!confirm(`واش بغيتي تحيّد "${name}" من اللعبة؟\n(التسجيل ديالو فالنادي غادي يبقى محفوظ)`)) return;
+    const s = st();
+    const inLobby = s.phase === 'lobby';
+    if (!confirm(inLobby
+      ? `تحيّد "${name}" من الغرفة؟ (يقدر يعاود يدخل)`
+      : `تخرّج "${name}" من هاد اللعبة؟\nغادي يرجع فاللعبة الجاية، وتقدر ترجعو قبل من 👥.`)) return;
     act(async () => {
       const u = {};
-      u['kicked/' + id] = true;
-      u['players/' + id] = null;
-      u['scores/' + id] = null;
-      u['votes/' + id] = null;
-      const s = st();
-      if ((s.participants || []).includes(id)) {
-        u['state/participants'] = s.participants.filter((x) => x !== id);
-        u['state/order'] = (s.order || []).filter((x) => x !== id);
+      if (inLobby) {
+        u['players/' + id] = null;          // ماشي حذر نهائي: يقدر يعاود يدخل
+      } else {
+        u['out/' + id] = { reason: 'kick', round: s.round || 0 };
+        u['votes/' + id] = null;
+        if ((s.participants || []).includes(id)) {
+          u['state/participants'] = s.participants.filter((x) => x !== id);
+          u['state/order'] = (s.order || []).filter((x) => x !== id);
+        }
       }
       await DB.update(R(), u);
-      toast(`تحيّد ${name}`);
+      toast(inLobby ? `تحيّد ${name}` : `${name} خرج حتى اللعبة الجاية`);
+    });
+  }
+
+  function bringBack(id) {
+    act(async () => {
+      await DB.update(R(), { ['out/' + id]: null });
+      toast(`${pname(id)} رجع للعبة (من الجولة الجاية) 👋`);
     });
   }
 
@@ -241,18 +262,19 @@
     if (ids.length < 3) { toast('خاص 3 لاعبين على الأقل باش تبدا اللعبة', 'error'); return; }
     const sc = {};
     ids.forEach((id) => { sc[id] = 0; });
-    await DB.update(R(), { scores: sc });
-    await startRound(1);
+    await DB.update(R(), { scores: sc, out: null });
+    await startRound(1, true);
   }
 
-  async function startRound(n) {
-    const ids = activeIds();
-    if (ids.length < 3) { toast('خاص 3 لاعبين على الأقل', 'error'); return; }
+  async function startRound(n, fresh) {
+    const ids = eligibleIds(fresh);
+    if (ids.length < 3) { toast('بقاو أقل من 3 لاعبين فاللعبة', 'error'); return; }
     const s = settings();
     const catKeys = Object.keys(CATEGORIES);
     const catKey = (s.category === 'random' || !CATEGORIES[s.category]) ? pick(catKeys) : s.category;
     const prev = await DB.get('secrets/' + code + '/_host').catch(() => null);
     const used = (prev && prev.used) || [];
+    const pending = fresh ? {} : ((prev && prev.pending) || {});
     let pool = CATEGORIES[catKey].words.filter((w) => !used.includes(w));
     if (!pool.length) pool = CATEGORIES[catKey].words;
     const word = pick(pool);
@@ -266,7 +288,7 @@
         ? { role: 'spy', round: n, category: s.spyKnowsCategory ? catKey : '' }
         : { role: 'civ', round: n, word, category: catKey };
     });
-    secret = { round: n, word, category: catKey, spies, used: used.concat(word).slice(-300) };
+    secret = { round: n, word, category: catKey, spies, used: used.concat(word).slice(-300), pending };
     sec._host = secret;
     await DB.set('secrets/' + code, sec);
     await DB.update(R(), {
@@ -310,13 +332,16 @@
     const N = Math.max(1, spies.length);
     const sorted = parts.map((id) => [id, tally[id] || 0]).sort((a, b) => b[1] - a[1]);
     const cutoff = sorted[N] ? sorted[N][1] : 0;
-    // المتهمين: اللي خداو أكثر الأصوات بلا تعادل عند الحد
+    // المتهمين: اللي خداو أكثر الأصوات بلا تعادل عند الحد → كيخرجو من اللعبة حتى اللعبة الجاية
     const accused = sorted.filter(([, c]) => c > 0 && c > cutoff).map((x) => x[0]);
     const caught = spies.filter((id) => accused.includes(id));
-    await DB.update(R(), {
-      result: { tally, accused, spies: sec.spies || [], caught, voters, round: s.round },
+    const u = {
+      // ⚠️ ما كنكتبوش لائحة الجواسيس: غير اللي تشدّو (caught) كيتعرفو
+      result: { tally, accused, caught, spyCount: spies.length, voters, round: s.round },
       'state/phase': 'verdict'
-    });
+    };
+    accused.forEach((id) => { u['out/' + id] = { reason: 'vote', round: s.round }; });
+    await DB.update(R(), u);
   }
 
   async function startGuess() {
@@ -329,33 +354,46 @@
     const sec = await loadSecret();
     const res = room.result || {};
     const caught = res.caught || [];
-    const spies = res.spies || [];
+    const spies = sec.spies || [];
     const votes = room.votes || {};
     const guesses = room.guesses || {};
-    const deltas = {};
-    const add = (id, n) => { if (players()[id]) deltas[id] = (deltas[id] || 0) + n; };
+    // النقط اللي كتفضح جاسوس هرب كتتخبى وكتتزاد غير فالأخير (Podium)
+    const now = {}, later = {};
+    const add = (bag, id, n) => { if (players()[id]) bag[id] = (bag[id] || 0) + n; };
 
     participants().forEach((id) => {
       if (spies.includes(id)) return;
       const v = votes[id];
-      if (v && v.round === s.round && spies.includes(v.target)) add(id, 1); // صوّت صح
+      if (v && v.round === s.round && spies.includes(v.target)) {
+        add(caught.includes(v.target) ? now : later, id, 1);           // صوّت صح
+      }
     });
     const guessResults = {};
     spies.forEach((id) => {
-      if (!caught.includes(id)) { add(id, 3); return; }               // ما تشدّش
+      if (!caught.includes(id)) { add(later, id, 3); return; }         // ما تشدّش (سر حتى للأخير)
       const g = guesses[id];
       const text = g && g.round === s.round ? String(g.text || '') : '';
       const ok = !!text && matchWord(text, sec.word);
       guessResults[id] = { text, correct: ok };
-      if (ok) add(id, 2);                                              // تشدّ وخمّن صح
+      if (ok) add(now, id, 2);                                         // تشدّ وخمّن صح
     });
 
+    const escaped = spies.some((id) => !caught.includes(id));
+    const pending = Object.assign({}, sec.pending || {});
+    Object.keys(later).forEach((id) => { pending[id] = (pending[id] || 0) + later[id]; });
+    secret = Object.assign({}, sec, { pending });
+    await DB.set('secrets/' + code + '/_host/pending', pending);
+    // كل لاعب كيشوف غير النقط ديالو فالتيليفون (خاص بيه)
+    const pu = {};
+    participants().forEach((id) => { pu[id + '/delta'] = (now[id] || 0) + (later[id] || 0); });
+    await DB.update('secrets/' + code, pu);
+
     const u = {
-      final: { word: sec.word, category: sec.category, guessResults, deltas, round: s.round },
+      final: { word: sec.word, category: sec.category, guessResults, deltas: now, escaped, round: s.round },
       'state/phase': 'final',
       'state/endsAt': null
     };
-    Object.keys(deltas).forEach((id) => { u['scores/' + id] = scoreOf(id) + deltas[id]; });
+    Object.keys(now).forEach((id) => { u['scores/' + id] = scoreOf(id) + now[id]; });
     await DB.update(R(), u);
   }
 
@@ -370,24 +408,36 @@
     u['final/deltas/' + id] = ((f.deltas || {})[id] || 0) + d;
     u['scores/' + id] = scoreOf(id) + d;
     await DB.update(R(), u);
+    const cur = await DB.get('secrets/' + code + '/' + id + '/delta').catch(() => 0);
+    await DB.set('secrets/' + code + '/' + id + '/delta', (cur || 0) + d);
   }
+
+  const hasPending = () => Object.keys((secret && secret.pending) || {}).length > 0;
 
   async function nextRound() { await startRound(st().round + 1); }
   async function showScores() { await DB.update(R('state'), { phase: 'scores' }); }
-  async function showPodium() { await DB.update(R('state'), { phase: 'podium' }); }
+  async function showPodium() {
+    const sec = await DB.get('secrets/' + code + '/_host').catch(() => null);
+    const pending = (sec && sec.pending) || {};
+    const u = { 'state/phase': 'podium' };
+    Object.keys(pending).forEach((id) => { if (players()[id]) u['scores/' + id] = scoreOf(id) + pending[id]; });
+    await DB.update(R(), u);
+    await DB.set('secrets/' + code + '/_host/pending', null);
+    if (secret) secret.pending = {};
+  }
 
   async function newGame() {
     await DB.remove('secrets/' + code);
     secret = null;
     await DB.update(R(), {
-      scores: null, votes: null, guesses: null, seen: null, result: null, final: null,
+      scores: null, votes: null, guesses: null, seen: null, result: null, final: null, out: null,
       state: { phase: 'lobby', round: 0 }
     });
   }
 
   function skipRound() {
     const s = st();
-    const last = s.round >= s.totalRounds;
+    const last = s.round >= s.totalRounds || eligibleIds().length < 3;
     if (!confirm(last ? 'تسالي هاد الجولة بلا نقط وتدوز للترتيب؟' : 'تخطّي هاد الجولة بلا نقط وتدوز للجولة الجاية؟')) return;
     act(() => (last ? showScores() : nextRound()));
   }
@@ -590,8 +640,9 @@
       const res = room.result || {};
       const tally = res.tally || {};
       const accused = res.accused || [];
-      const spies = res.spies || [];
       const caught = res.caught || [];
+      const spyCount = res.spyCount || 1;
+      const innocent = accused.filter((id) => !caught.includes(id));
       const rows = participants().map((id) => [id, tally[id] || 0]).sort((a, b) => b[1] - a[1]);
       const max = Math.max(1, ...rows.map((r) => r[1]));
       const names = (ids) => ids.map((id) => esc(pname(id))).join(' و ');
@@ -615,20 +666,25 @@
       T(3600, () => {
         Sound.vote();
         $('#accused').innerHTML = accused.length
-          ? `👉 الأغلبية صوّتات على: <b>${names(accused)}</b>`
-          : '🤷 ما كاينش اتفاق! (تعادل ولا حتى واحد ما صوّت)';
+          ? `👉 الأغلبية صوّتات على: <b>${names(accused)}</b><br><small class="muted">🚪 خرج من اللعبة حتى اللعبة الجاية</small>`
+          : '🤷 ما كاينش اتفاق! (تعادل ولا حتى واحد ما صوّت) — حتى واحد ما خرج';
         $('#accused').classList.add('show');
       });
       T(5200, () => {
-        const allCaught = spies.length && caught.length === spies.length;
+        // الجاسوس كيبان غير إلا تشدّ — اللي هرب كيبقى سر
+        const allCaught = caught.length >= spyCount;
         const none = caught.length === 0;
+        const back = none
+          ? `<small>${spyCount > 1 ? 'الجواسيس هربو' : 'الجاسوس هرب'}… وشكون؟</small><div class="spy-names">🤫 سر!</div>`
+          : `<small>${caught.length > 1 ? 'تشدّو الجواسيس' : 'تشدّ الجاسوس'}</small><div class="spy-names">🕵️ ${names(caught)}</div>`;
         $('#spyReveal').innerHTML = `
-          <div class="flip" id="flip"><div class="flip-inner">
+          <div class="flip ${none ? 'secret' : ''}" id="flip"><div class="flip-inner">
             <div class="flip-front">❓</div>
-            <div class="flip-back"><small>${spies.length > 1 ? 'الجواسيس كانو' : 'الجاسوس كان'}</small><div class="spy-names">🕵️ ${names(spies) || '—'}</div></div>
+            <div class="flip-back">${back}</div>
           </div></div>
+          ${innocent.length ? `<div class="accused show">😬 ${names(innocent)} ماشي جاسوس!</div>` : ''}
           <div class="outcome ${none ? 'bad' : 'good'}" id="outcome">${
-            allCaught ? '🎯 شدّيتوه! برافو' : none ? '😈 الجاسوس هرب!' : '🎯 شدّيتو واحد… والآخر هرب 😈'}</div>`;
+            allCaught ? '🎯 شدّيتوه! برافو' : none ? '😈 الجاسوس هرب… وغادي يبقى سر حتى للأخير!' : '🎯 شدّيتو واحد… والآخر هرب 🤫'}</div>`;
         requestAnimationFrame(() => requestAnimationFrame(() => $('#flip').classList.add('on')));
         Sound.reveal();
         T(900, () => { $('#outcome').classList.add('show'); none ? Sound.evil() : Sound.win(); });
@@ -704,7 +760,8 @@
       const winners = Object.keys(d).filter((id) => d[id] > 0).sort((a, b) => d[b] - d[a]);
       $('#deltas').innerHTML = winners.length
         ? winners.map((id, i) => `<span class="dchip" style="--d:${i * 90}ms">${avatar(pname(id))}${esc(pname(id))} <b dir="ltr">+${d[id]}</b></span>`).join('')
-        : '<span class="muted">حتى واحد ما ربح نقط فهاد الجولة 😅</span>';
+        : (f.escaped ? '' : '<span class="muted">حتى واحد ما ربح نقط فهاد الجولة 😅</span>');
+      if (f.escaped) $('#deltas').insertAdjacentHTML('beforeend', '<span class="dchip secret-chip">🤫 كاين نقط مخبية… غادي تبان فالنتيجة النهائية</span>');
     }
   };
 
@@ -712,10 +769,13 @@
   VIEWS.scores = {
     mount(el) {
       const s = st();
-      const last = s.round >= s.totalRounds;
+      const few = eligibleIds().length < 3;
+      const last = s.round >= s.totalRounds || few;
       el.innerHTML = `
         <div class="scores">
-          <h1 class="mega">📊 الترتيب ${last ? 'النهائي' : `بعد الجولة ${s.round}`}</h1>
+          <h1 class="mega">📊 الترتيب ${last ? 'قبل النتيجة النهائية' : `بعد الجولة ${s.round}`}</h1>
+          ${few && s.round < s.totalRounds ? '<p class="lead">بقاو أقل من 3 لاعبين فاللعبة، كنمشيو للنتيجة النهائية 🏁</p>' : ''}
+          ${hasPending() ? '<p class="lead">🤫 كاين نقط مخبية (ديال جاسوس هرب) غادي تتزاد فالنتيجة النهائية</p>' : ''}
           <div class="board" id="board"></div>
           <div class="actions">
             ${last
