@@ -2,6 +2,14 @@
 
 # الجاسوس 🕵️ (Imposter)
 
+## 🌐 اللعبة خدامة هنا
+- 🖥️ شاشة الـHost: **https://jasous-club-ygtz.web.app/host.html**
+- 📱 اللاعبين: كيسكانيو الـQR (ولا `https://jasous-club-ygtz.web.app/play.html`)
+- 📋 المسجلين: **https://jasous-club-ygtz.web.app/admin.html** (دخول بـ Google ديال الأدمين)
+
+مستضافة على **Firebase Hosting** (مشروع `jasous-club-ygtz`). باش ترفع تحديث: `npx firebase-tools deploy --only hosting`
+> قواعد الأدمين كتنشر من نسخة محلية `database.rules.deploy.json` (فيها الإيميل ديال الأدمين وما كتطلعش لـGitHub).
+
 لعبة ويب جماعية لنهار التسجيل فالنادي: شاشة كبيرة (البروجيكتور) كتسيّر اللعبة، واللاعبين كيلعبو من التيليفونات ديالهم.
 **كل لاعب كيدخل كيتسجل فالنادي (الاسم، الرقم، الشعبة)** حتى إلا ما كملش اللعب.
 
@@ -61,9 +69,7 @@ node dev-server.js
 1. **Build → Authentication → Get started**.
 2. فـ **Sign-in method** فعّل:
    - **Anonymous** ✅ (للاعبين والـHost — بلا ما يدخلو حتى حساب)
-   - **Email/Password** ✅ (غير للأدمين اللي غادي يشوف لائحة المسجلين)
-3. فـ **Users → Add user**: زيد الإيميل وكلمة السر ديال الأدمين (مثلاً `club@gmail.com`).
-   > دير هادي **قبل** ما ترفع الموقع، باش حتى واحد آخر ما يقدر يصاوب حساب بنفس الإيميل.
+   - **Google** ✅ (غير للأدمين اللي غادي يشوف لائحة المسجلين — القواعد كتطلب إيميل Google مأكد)
 
 ### 4) حط القواعد (Rules)
 1. حل الملف `database.rules.json` وبدّل `ADMIN_EMAIL@example.com` بالإيميل ديال الأدمين.

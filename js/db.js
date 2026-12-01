@@ -67,9 +67,12 @@
         await loadScript(SDK + 'firebase-app-compat.js');
         await loadScript(SDK + 'firebase-auth-compat.js');
         await loadScript(SDK + 'firebase-database-compat.js');
-        if (!firebase.apps.length) firebase.initializeApp(cfg);
-        fdb = firebase.database();
-        fauth = firebase.auth();
+        // ?test → نسخة Firebase بوحدها (اسم آخر) باش الحساب ديال هاد الـtab ما يأثرش على الـtabs الأخرى
+        const name = opts.sessionPersistence ? 'tab-session' : '[DEFAULT]';
+        const app = firebase.apps.find((a) => a.name === name)
+          || (opts.sessionPersistence ? firebase.initializeApp(cfg, name) : firebase.initializeApp(cfg));
+        fdb = app.database();
+        fauth = app.auth();
         if (opts.sessionPersistence) {
           await fauth.setPersistence(firebase.auth.Auth.Persistence.SESSION);
         }
@@ -100,6 +103,11 @@
       async resetIdentity() {
         await fauth.signOut();
         const c = await fauth.signInAnonymously();
+        DB.user = c.user;
+        DB.uid = c.user.uid;
+      },
+      async signInGoogle() {
+        const c = await fauth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
         DB.user = c.user;
         DB.uid = c.user.uid;
       },
@@ -212,6 +220,7 @@
         await this.init();
       },
       async signIn() {},
+      async signInGoogle() {},
       async signOut() {}
     };
   }

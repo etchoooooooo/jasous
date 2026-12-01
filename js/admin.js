@@ -16,19 +16,16 @@
   function renderLogin(err) {
     app.innerHTML = `
       <div class="phone">
-        <div class="hero-mini"><div class="logo">📋</div><h1>لائحة المسجلين</h1><p class="muted">خاص حساب الأدمين (Firebase Email/Password)</p></div>
-        <form class="card form" id="f">
-          <label for="e">الإيميل</label><input id="e" type="email" dir="ltr" autocomplete="username" required>
-          <label for="pw">كلمة السر</label><input id="pw" type="password" dir="ltr" autocomplete="current-password" required>
+        <div class="hero-mini"><div class="logo">📋</div><h1>لائحة المسجلين</h1><p class="muted">غير حساب Google ديال الأدمين اللي يقدر يشوف اللائحة</p></div>
+        <div class="card form">
           <div class="err">${esc(err || '')}</div>
-          <button class="btn big full">دخول</button>
-        </form>
+          <button class="btn big full" id="g">🔐 دخول بـ Google</button>
+        </div>
         <a class="btn ghost small" href="host.html">↩︎ رجوع لشاشة الـHost</a>
       </div>`;
-    $('#f').onsubmit = async (e) => {
-      e.preventDefault();
+    $('#g').onclick = async () => {
       try {
-        await DB.signIn($('#e').value.trim(), $('#pw').value);
+        await DB.signInGoogle();
         showList();
       } catch (ex) {
         renderLogin('الدخول ما نجحش: ' + (ex.code || ex.message));

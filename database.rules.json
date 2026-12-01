@@ -45,7 +45,7 @@
     },
 
     "registrations": {
-      ".read": "auth != null && auth.token.email === 'ADMIN_EMAIL@example.com'",
+      ".read": "auth != null && auth.token.email === 'ADMIN_EMAIL@example.com' && auth.token.email_verified === true",
       "$id": {
         ".write": "auth != null && !data.exists() && newData.child('uid').val() === auth.uid",
         ".validate": "newData.hasChildren(['uid', 'name', 'phone', 'major', 'room', 'at']) && newData.child('name').val().length <= 40 && newData.child('phone').val().length <= 20 && newData.child('major').val().length <= 60"

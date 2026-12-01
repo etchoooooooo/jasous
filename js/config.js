@@ -12,11 +12,11 @@
  * القواعد (database.rules.json) ومن Authentication.
  */
 window.FIREBASE_CONFIG = {
-  apiKey: "",
-  authDomain: "",
-  databaseURL: "",
-  projectId: "",
-  storageBucket: "",
-  messagingSenderId: "",
-  appId: ""
+  apiKey: "AIzaSyBdwibWf0vGKi2SWAaXkN0ZlhrULR4ZHvg",
+  authDomain: "jasous-club-ygtz.firebaseapp.com",
+  databaseURL: "https://jasous-club-ygtz-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "jasous-club-ygtz",
+  storageBucket: "jasous-club-ygtz.firebasestorage.app",
+  messagingSenderId: "947059747948",
+  appId: "1:947059747948:web:7ac30a57d566d58ffebc49"
 };
